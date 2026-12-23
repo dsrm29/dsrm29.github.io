@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Register Tesla Partner Domain</title>
+<style>body{font-family:system-ui,sans-serif;margin:2rem auto;max-width:34rem;padding:0 1rem;line-height:1.5}label{display:block;margin:1rem 0 .25rem;font-weight:600}input{width:100%;padding:.6rem;font-size:1rem;box-sizing:border-box}button{margin-top:1.25rem;padding:.7rem 1.2rem;font-size:1rem}#result{white-space:pre-wrap;background:#f4f4f4;padding:1rem;margin-top:1.25rem;display:none}</style>
+</head>
+<body>
+<h1>Register Tesla partner domain</h1>
+<p>This page runs entirely in your browser. It sends the client secret only to Tesla to mint a partner token, then registers <strong>dsrm29.github.io</strong> in the Europe region. Nothing is stored.</p>
+<label for="cid">Client ID</label>
+<input id="cid" value="d30ddfed-c347-4520-9ceb-b06baf858e62" autocomplete="off">
+<label for="secret">Client secret</label>
+<input id="secret" type="password" autocomplete="off" placeholder="Paste the client secret from Tesla">
+<button id="go">Register in Europe</button>
+<div id="result"></div>
+<script>
+const result = document.getElementById("result");
+function show(text){ result.style.display="block"; result.textContent=text; }
+document.getElementById("go").addEventListener("click", async () => {
+  const cid = document.getElementById("cid").value.trim();
+  const secret = document.getElementById("secret").value.trim();
+  if(!cid || !secret){ show("Enter both the client ID and client secret."); return; }
+  show("Requesting partner token from Tesla...");
+  try{
+    const form = new URLSearchParams({
+      grant_type: "client_credentials",
+      client_id: cid,
+      client_secret: secret,
+      scope: "openid vehicle_device_data vehicle_location",
+      audience: "https://fleet-api.prd.eu.vn.cloud.tesla.com"
+    });
+    const tokenRes = await fetch("https://fleet-auth.prd.vn.cloud.tesla.com/oauth2/v3/token", {
+      method: "POST",
+      headers: {"Content-Type": "application/x-www-form-urlencoded"},
+      body: form
+    });
+    const tokenData = await tokenRes.json().catch(() => ({}));
+    if(!tokenRes.ok || !tokenData.access_token){
+      show("Partner token failed (" + tokenRes.status + "): " + JSON.stringify(tokenData));
+      return;
+    }
+    show("Partner token received. Registering dsrm29.github.io in Europe...");
+    const regRes = await fetch("https://fleet-api.prd.eu.vn.cloud.tesla.com/api/1/partner_accounts", {
+      method: "POST",
+      headers: {"Content-Type": "application/json", "Authorization": "Bearer " + tokenData.access_token},
+      body: JSON.stringify({domain: "dsrm29.github.io"})
+    });
+    const regData = await regRes.json().catch(() => ({}));
+    document.getElementById("secret").value = "";
+    if(regRes.ok){
+      show("Registered successfully (" + regRes.status + ").\n" + JSON.stringify(regData, null, 2) + "\n\nTell Alfred it is done and he will test the live vehicle data.");
+    } else {
+      show("Registration failed (" + regRes.status + "): " + JSON.stringify(regData, null, 2));
+    }
+  }catch(err){
+    show("Error: " + err.message);
+  }
+});
+</script>
+</body>
+</html>
